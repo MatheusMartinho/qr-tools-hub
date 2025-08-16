@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>QR Tools Hub — turbo</title>
+
+  <!-- Tailwind (Play CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- DaisyUI full CSS (inclui temas) -->
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.12/dist/full.min.css" rel="stylesheet" />
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Libs -->
+  <script src="https://cdn.jsdelivr.net/npm/qr-code-styling@1.8.0/lib/qr-code-styling.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+
+  <style>
+    :root { --rounded-box: 1rem; --rounded-btn: 0.85rem; }
+    body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji"; }
+    .container { max-width: 1100px; }
+    .qr-canvas canvas, .qr-canvas img { max-width: 100%; height: auto; border-radius: 0.75rem; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;}
+    .truncate-2 { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    /* Substitui o @apply que quebrava */
+    .chip { display:inline-flex; align-items:center; padding:0.25rem 0.5rem; border:1px solid oklch(var(--bc)/0.2); border-radius:9999px; font-size:0.75rem; }
+  </style>
+</head>
+<body class="min-h-screen bg-base-200 text-base-content">
+  <!-- NAV -->
+  <div class="navbar bg-base-100 shadow-md sticky top-0 z-30">
+    <div class="container mx-auto px-4">
+      <div class="flex-1">
+        <span class="font-bold tracking-tight text-lg">🚀 QR Tools Hub</span>
+        <span class="ml-2 text-xs opacity-70">DaisyUI • dark</span>
+      </div>
+      <div class="flex-none gap-2">
+        <label class="swap swap-rotate">
+          <input id="themeToggle" type="checkbox" />
+          <svg class="swap-off fill-current w-6 h-6" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5.64 17l-.7.7a1 1 0 001.41 1.41l.7-.7a1 1 0 10-1.41-1.41zM5 12a1 1 0 00-1-1H3a1 1 0 000 2h1a1 1 0 001-1zm7-7a1 1 0 001-1V3a1 1 0 10-2 0v1a1 1 0 001 1zm7 7a1 1 0 001-1h1a1 1 0 100 2h-1a1 1 0 00-1-1zm-1.05 5.66a1 1 0 10-1.41 1.41l.7.7a1 1 0 001.41-1.41l-.7-.7zM12 19a1 1 0 00-1 1v1a1 1 0 102 0v-1a1 1 0 00-1-1zm6.36-12l.7-.7a1 1 0 10-1.41-1.41l-.7.7a1 1 0 101.41 1.41zM12 6.5A5.5 5.5 0 106.5 12 5.51 5.51 0 0012 6.5z"/></svg>
+          <svg class="swap-on fill-current w-6 h-6" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21.64 13A9 9 0 1111 2.36 7 7 0 0021.64 13z"/></svg>
+        </label>
+        <button class="btn btn-sm btn-primary" id="exportHistoryBtn" title="Exportar histórico">Exportar</button>
+        <label for="importFile" class="btn btn-sm">Importar</label>
+        <input id="importFile" type="file" accept="application/json" class="hidden">
+        <a class="btn btn-sm btn-accent" href="https://github.com/" target="_blank" rel="noreferrer">GitHub</a>
+      </div>
+    </div>
+  </div>
+
+  <main class="container mx-auto px-4 py-6">
+    <div role="tablist" class="tabs tabs-boxed bg-base-100 shadow">
+      <a role="tab" class="tab tab-active" id="tab-gen">Gerar</a>
+      <a role="tab" class="tab" id="tab-scan">Scanner</a>
+      <a role="tab" class="tab" id="tab-batch">Lote</a>
+      <a role="tab" class="tab" id="tab-wifi">Wi-Fi</a>
+      <a role="tab" class="tab" id="tab-vcard">vCard</a>
+      <a role="tab" class="tab" id="tab-history">Histórico</a>
+    </div>
+
+    <!-- GERADOR -->
+    <section id="panel-gen" class="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="card bg-base-100 shadow">
+        <div class="card-body">
+          <h2 class="card-title">Gerador</h2>
+          <div class="form-control">
+            <label class="label">Conteúdo</label>
+            <textarea id="qrText" class="textarea textarea-bordered h-28" placeholder="Texto, URL, etc…">https://example.com</textarea>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 mt-2">
+            <div class="form-control">
+              <label class="label">Tamanho (px)</label>
+              <input id="qrSize" type="number" min="120" max="1200" value="320" class="input input-bordered">
+            </div>
+            <div class="form-control">
+              <label class="label">Margem (px)</label>
+              <input id="qrMargin" type="number" min="0" max="40" value="10" class="input input-bordered">
+            </div>
+            <div class="form-control">
+              <label class="label">Cor</label>
+              <input id="qrColor" type="color" value="#0ea5e9" class="input input-bordered">
+            </div>
+            <div class="form-control">
+              <label class="label">Fundo</label>
+              <input id="qrBg" type="color" value="#0b1220" class="input input-bordered">
+            </div>
+            <div class="form-control">
+              <label class="label">ECC</label>
+              <select id="qrECC" class="select select-bordered">
+                <option value="L">L (7%)</option>
+                <option value="M" selected>M (15%)</option>
+                <option value="Q">Q (25%)</option>
+                <option value="H">H (30%)</option>
+              </select>
+            </div>
+            <div class="form-control">
+              <label class="label">Formato</label>
+              <select id="qrFormat" class="select select-bordered">
+                <option value="png" selected>PNG</option>
+                <option value="jpeg">JPEG</option>
+                <option value="svg">SVG</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 mt-3">
+            <div class="form-control">
+              <label class="label">Logo (opcional)</label>
+              <input id="qrLogo" type="file" accept="image/*" class="file-input file-input-bordered">
+            </div>
+            <div class="form-control">
+              <label class="label">Tamanho do logo (%)</label>
+              <input id="qrLogoSize" type="range" class="range" min="10" max="45" value="22" />
+              <div class="w-full flex justify-between text-xs px-1"><span>10</span><span>45</span></div>
+            </div>
+          </div>
+
+          <div class="mt-3 flex gap-2">
+            <button id="btnGenerate" class="btn btn-primary">Gerar</button>
+            <button id="btnDownload" class="btn btn-secondary" disabled>Baixar</button>
+            <button id="btnAddHistory" class="btn" disabled>Salvar no histórico</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card bg-base-100 shadow">
+        <div class="card-body">
+          <h2 class="card-title">Preview</h2>
+          <div id="qrPreview" class="qr-canvas flex items-center justify-center p-2 rounded-box bg-base-200 min-h-[360px]"></div>
+          <div class="text-xs opacity-70 mt-2 code break-all" id="previewText"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCANNER -->
+    <section id="panel-scan" class="mt-4 hidden">
+      <div class="card bg-base-100 shadow">
+        <div class="card-body">
+          <h2 class="card-title">Scanner</h2>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div>
+              <div id="qrReader" class="rounded-box overflow-hidden bg-base-200"></div>
+              <div class="mt-2 flex gap-2">
+                <select id="camSelect" class="select select-bordered select-sm"></select>
+                <button id="btnStartScan" class="btn btn-primary btn-sm">Iniciar</button>
+                <button id="btnStopScan" class="btn btn-ghost btn-sm">Parar</button>
+              </div>
+            </div>
+            <div>
+              <div class="alert alert-info mb-2">
+                <span>Resultado:</span>
+              </div>
+              <pre id="scanResult" class="p-3 rounded-box bg-base-200 code whitespace-pre-wrap"></pre>
+              <div class="flex gap-2">
+                <button id="btnCopyScan" class="btn btn-secondary btn-sm">Copiar</button>
+                <a id="btnOpenLink" class="btn btn-accent btn-sm btn-disabled" target="_blank" href="#">Abrir link</a>
+              </div>
+              <p class="text-xs opacity-60 mt-2">Dica: para a câmera funcionar, abra via <code class="code">http://localhost</code> (não <code class="code">file://</code>).</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LOTE -->
+    <section id="panel-batch" class="mt-4 hidden">
+      <div class="card bg-base-100 shadow">
+        <div class="card-body">
+          <h2 class="card-title">Geração em lote</h2>
+          <p class="text-sm opacity-70">Uma linha = um QR. Opcionalmente use CSV: <span class="code">nome,conteudo</span>.</p>
+          <textarea id="batchInput" class="textarea textarea-bordered h-44" placeholder="Ex.:&#10;Site,https://exemplo.com&#10;WiFi,WIFI:T:WPA;S:MinhaRede;P:minhasenha;;"></textarea>
+          <div class="grid grid-cols-2 gap-3 mt-2">
+            <div class="form-control">
+              <label class="label">Tamanho</label>
+              <input id="batchSize" type="number" value="300" min="160" max="1024" class="input input-bordered">
+            </div>
+            <div class="form-control">
+              <label class="label">Cor</label>
+              <input id="batchColor" type="color" value="#22c55e" class="input input-bordered">
+            </div>
+          </div>
+          <div class="mt-3">
+            <button id="btnBatchZip" class="btn btn-primary">Gerar ZIP</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- WIFI -->
+    <section id="panel-wifi" class="mt-4 hidden">
+      <div class="card bg-base-100 shadow">
+        <div class="card-body">
+          <h2 class="card-title">Wi-Fi</h2>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div class="form-control">
+              <label class="label">SSID</label>
+              <input id="wifiSsid" class="input input-bordered" placeholder="MinhaRede">
+            </div>
+            <div class="form-control">
+              <label class="label">Senha</label>
+              <input id="wifiPass" class="input input-bordered" placeholder="minhasenha">
+            </div>
+            <div class="form-control">
+              <label class="label">Segurança</label>
+              <select id="wifiType" class="select select-bordered">
+                <option value="WPA">WPA/WPA2</option>
+                <option value="WEP">WEP</option>
+                <option value="">Nenhuma</option>
+              </select>
+            </div>
+          </div>
+          <label class="label cursor-pointer w-fit mt-2 gap-2">
+            <span class="label-text">SSID oculto?</span>
+            <input id="wifiHidden" type="checkbox" class="toggle">
+          </label>
+          <button id="btnWifiMake" class="btn btn-primary mt-3">Gerar no Gerador</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VCARD -->
+    <section id="panel-vcard" class="mt-4 hidden">
+      <div class="card bg-base-100 shadow">
+        <div class="card-body">
+          <h2 class="card-title">vCard</h2>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <input id="vName" class="input input-bordered" placeholder="Nome completo">
+            <input id="vPhone" class="input input-bordered" placeholder="+55 11 99999-9999">
+            <input id="vEmail" class="input input-bordered" placeholder="email@exemplo.com">
+            <input id="vOrg" class="input input-bordered" placeholder="Empresa (opcional)">
+            <input id="vTitle" class="input input-bordered" placeholder="Cargo (opcional)">
+            <input id="vUrl" class="input input-bordered" placeholder="https://meusite.com (opcional)">
+          </div>
+          <button id="btnVcardMake" class="btn btn-primary mt-3">Gerar no Gerador</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- HISTÓRICO -->
+    <section id="panel-history" class="mt-4 hidden">
+      <div class="card bg-base-100 shadow">
+        <div class="card-body">
+          <h2 class="card-title">Histórico</h2>
+          <div id="historyGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+          <div class="mt-3 flex gap-2">
+            <button id="btnClearHistory" class="btn btn-ghost">Limpar histórico</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="mt-10 text-center text-xs opacity-60">
+      Feito com 💜 DaisyUI. Tudo roda no seu navegador.
+    </footer>
+  </main>
+
+<script>
+// ---------- helpers ----------
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+const toast = (msg, type="info") => {
+  const id = "t" + Date.now();
+  const alert = document.createElement("div");
+  alert.className = `alert alert-${type} shadow-lg fixed bottom-4 right-4 w-fit z-50`;
+  alert.id = id;
+  alert.innerHTML = `<span>${msg}</span>`;
+  document.body.appendChild(alert);
+  setTimeout(() => alert.remove(), 2700);
+};
+
+// Theme
+(() => {
+  const saved = localStorage.getItem("qth_theme") || "dark";
+  document.documentElement.setAttribute("data-theme", saved);
+  $("#themeToggle").checked = saved !== "dark";
+  $("#themeToggle").addEventListener("change", (e) => {
+    const t = e.target.checked ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", t);
+    localStorage.setItem("qth_theme", t);
+  });
+})();
+
+// Tabs
+const tabs = ["gen","scan","batch","wifi","vcard","history"];
+tabs.forEach(t => {
+  $("#tab-"+t).addEventListener("click", () => {
+    tabs.forEach(x => $("#panel-"+x).classList.add("hidden"));
+    $("#panel-"+t).classList.remove("hidden");
+    $$(".tab").forEach(el => el.classList.remove("tab-active"));
+    $("#tab-"+t).classList.add("tab-active");
+  });
+});
+
+// ---------- QR Generator ----------
+// ---------- QR Generator ----------
+let qr = null;
+
+async function buildQR() {
+  const text = $("#qrText").value.trim();
+  if (!text) return toast("Escreva algo para gerar", "warning");
+
+  const size = parseInt($("#qrSize").value || "320", 10);
+  const margin = parseInt($("#qrMargin").value || "10", 10);
+  const color = $("#qrColor").value;
+  const bg = $("#qrBg").value;
+  const ecc = $("#qrECC").value;
+  const format = $("#qrFormat").value;
+
+  const logoInput = $("#qrLogo");
+  const logoSizePct = parseInt($("#qrLogoSize").value, 10);
+
+  // Se já existe, limpa antes
+  if (qr) $("#qrPreview").innerHTML = "";
+
+  qr = new QRCodeStyling({
+    width: size,
+    height: size,
+    type: format === "svg" ? "svg" : "canvas",
+    data: text,
+    margin,
+    qrOptions: { errorCorrectionLevel: ecc },
+    backgroundOptions: { color: bg },
+    dotsOptions: { color, type: "rounded" },
+    cornersSquareOptions: { type: "extra-rounded", color },
+    cornersDotOptions: { color }
+  });
+
+  // Se o usuário escolheu logo, adiciona
+  if (logoInput.files && logoInput.files[0]) {
+    const imgUrl = URL.createObjectURL(logoInput.files[0]);
+    qr.update({
+      image: imgUrl,
+      imageOptions: { imageSize: logoSizePct / 100, margin: 4, crossOrigin: "anonymous" }
+    });
+  }
+
+  qr.append($("#qrPreview"));
+  $("#previewText").textContent = text;
+  $("#btnDownload").disabled = false;
+  $("#btnAddHistory").disabled = false;
+}
+
+$("#btnGenerate").addEventListener("click", buildQR);
+
+$("#btnDownload").addEventListener("click", async () => {
+  if (!qr) return;
+  const fmt = $("#qrFormat").value;
+  const blob = await qr.getRawData(fmt);
+  saveAs(blob, `qr-${Date.now()}.${fmt}`);
+});
+
+$("#btnAddHistory").addEventListener("click", () => {
+  const c = $("#qrText").value.trim();
+  if (!c) return;
+  addHistory({ content: c, createdAt: Date.now() });
+  renderHistory();
+  toast("Salvo no histórico", "success");
+});
+
+// Botões
+$("#btnGenerate").addEventListener("click", () => { buildQR(); });
+$("#btnDownload").addEventListener("click", async () => {
+  if (!qr) return;
+  const fmt = $("#qrFormat").value;
+  try {
+    const blob = await qr.getRawData(fmt === "svg" ? "svg" : fmt === "jpeg" ? "jpeg" : "png");
+    saveAs(blob, `qr-${Date.now()}.${fmt}`);
+  } catch (e) {
+    const blob = await qr.getRawData("png"); // fallback
+    saveAs(blob, `qr-${Date.now()}.png`);
+  }
+});
+$("#btnAddHistory").addEventListener("click", () => {
+  const c = $("#qrText").value.trim();
+  if (!c) return;
+  addHistory({ content: c, createdAt: Date.now() });
+  renderHistory();
+  toast("Salvo no histórico", "success");
+});
+// ---------- Wi-Fi & vCard ----------
+$("#btnWifiMake").addEventListener("click", () => {
+  const ssid = $("#wifiSsid").value;
+  const pass = $("#wifiPass").value;
+  const type = $("#wifiType").value;
+  const hidden = $("#wifiHidden").checked ? "true" : "";
+  const payload = `WIFI:T:${type};S:${escapeWiFi(ssid)};P:${escapeWiFi(pass)};H:${hidden};;`;
+  $("#qrText").value = payload;
+  $("#tab-gen").click();
+  buildQR();
+  toast("QR de Wi-Fi pronto 🎉", "success");
+});
+function escapeWiFi(s){ return (s||"").replace(/([;,:\\])/g,'\\$1'); }
+
+$("#btnVcardMake").addEventListener("click", () => {
+  const n = $("#vName").value || "";
+  const tel = $("#vPhone").value || "";
+  const em = $("#vEmail").value || "";
+  const org = $("#vOrg").value || "";
+  const title = $("#vTitle").value || "";
+  const url = $("#vUrl").value || "";
+  const vcard = [
+    "BEGIN:VCARD","VERSION:3.0",
+    `N:${n};;;;`, `FN:${n}`,
+    org && `ORG:${org}`,
+    title && `TITLE:${title}`,
+    tel && `TEL;TYPE=CELL:${tel}`,
+    em && `EMAIL;TYPE=INTERNET:${em}`,
+    url && `URL:${url}`,
+    "END:VCARD"
+  ].filter(Boolean).join("\n");
+  $("#qrText").value = vcard;
+  $("#tab-gen").click();
+  buildQR();
+  toast("vCard pronto 🎉", "success");
+});
+
+// ---------- Scanner ----------
+let html5Qrcode = null;
+async function refreshCams(){
+  try {
+    const devices = await Html5Qrcode.getCameras();
+    const sel = $("#camSelect"); sel.innerHTML="";
+    devices.forEach(d => {
+      const o = document.createElement("option");
+      o.value = d.id; o.textContent = d.label || d.id;
+      sel.appendChild(o);
+    });
+  } catch {
+    // ignore
+  }
+}
+$("#btnStartScan").addEventListener("click", async () => {
+  const id = $("#camSelect").value || undefined;
+  if (!html5Qrcode) { html5Qrcode = new Html5Qrcode("qrReader"); }
+  try {
+    await html5Qrcode.start(
+      id ? { deviceId: { exact: id } } : { facingMode: "environment" },
+      { fps: 12, qrbox: 250 },
+      (text) => {
+        $("#scanResult").textContent = text || "";
+        try {
+          new URL(text);
+          $("#btnOpenLink").href = text;
+          $("#btnOpenLink").classList.remove("btn-disabled");
+        } catch {
+          $("#btnOpenLink").href = "#";
+          $("#btnOpenLink").classList.add("btn-disabled");
+        }
+      }
+    );
+  } catch (e) {
+    toast("Falha ao iniciar câmera. Use http://localhost", "error");
+  }
+});
+$("#btnStopScan").addEventListener("click", async () => {
+  if (html5Qrcode) await html5Qrcode.stop();
+});
+$("#btnCopyScan").addEventListener("click", async () => {
+  const t = $("#scanResult").textContent;
+  if (!t) return;
+  try {
+    await navigator.clipboard.writeText(t);
+    toast("Copiado!", "success");
+  } catch { toast("Não foi possível copiar", "error"); }
+});
+$("#tab-scan").addEventListener("click", async () => { await refreshCams(); });
+
+// ---------- Lote ----------
+$("#btnBatchZip").addEventListener("click", async () => {
+  const lines = $("#batchInput").value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  if (!lines.length) return toast("Cole alguns itens", "warning");
+  const size = parseInt($("#batchSize").value || "300", 10);
+  const color = $("#batchColor").value;
+  const zip = new JSZip();
+  const manifest = [["file","label","content","size","color"]];
+
+  for (let i=0;i<lines.length;i++) {
+    let label = "qr_" + (i+1), content = lines[i];
+    const csv = splitCsv(lines[i]);
+    if (csv && csv.length >= 2) { label = safeName(csv[0]||label); content = csv.slice(1).join(","); }
+    const q = new QRCodeStyling({
+      width: size, height: size, data: content, margin: 8,
+      dotsOptions: { color, type:"rounded" },
+      backgroundOptions: { color: "#0b1220" },
+      qrOptions: { errorCorrectionLevel: "M" }
+    });
+    const blob = await q.getRawData("png");
+    const buf = await blob.arrayBuffer();
+    const filename = `${label || ("qr_"+(i+1))}.png`;
+    zip.file(filename, buf);
+    manifest.push([filename,label,content,size,color]);
+  }
+  zip.file("manifest.csv", manifest.map(r => r.map(csvCell).join(",")).join("\n"));
+  const out = await zip.generateAsync({type:"blob"});
+  saveAs(out, "qr-batch.zip");
+  toast("ZIP pronto 🎁", "success");
+});
+function splitCsv(line){
+  // simples: separa por vírgula, respeitando aspas duplas
+  const out=[], re=/\s*(?:"([^"]*)"|([^,]*))\s*(?:,|$)/g; let m;
+  while ((m=re.exec(line))!==null){ out.push(m[1]!==undefined?m[1]:m[2]); if (m.index===re.lastIndex) re.lastIndex++; }
+  return out;
+}
+function csvCell(x){ const s=String(x).replace(/"/g,'""'); return `"${s}"`; } // <-- corrigido
+function safeName(s){ return (s||"").toLowerCase().replace(/[^a-z0-9-_]+/g,"-").replace(/^-+|-+$/g,""); }
+
+// ---------- Histórico (localStorage) ----------
+const KEY="qth_history_v1";
+function getHistory(){ try { return JSON.parse(localStorage.getItem(KEY)||"[]"); } catch { return []; } }
+function setHistory(v){ localStorage.setItem(KEY, JSON.stringify(v)); }
+function addHistory(item){ const list=getHistory(); list.unshift(item); setHistory(list.slice(0,60)); }
+function renderHistory(){
+  const grid=$("#historyGrid"); grid.innerHTML="";
+  getHistory().forEach((h,i)=>{
+    const card=document.createElement("div");
+    card.className="card bg-base-200 border border-base-300";
+    card.innerHTML = `
+      <div class="card-body gap-2">
+        <div class="text-xs opacity-60">${new Date(h.createdAt||Date.now()).toLocaleString()}</div>
+        <div class="truncate-2 code">${(h.content||"").replace(/</g,"&lt;")}</div>
+        <div class="card-actions justify-end">
+          <button class="btn btn-sm" data-idx="${i}" data-act="use">Usar</button>
+          <button class="btn btn-sm btn-ghost" data-idx="${i}" data-act="del">Apagar</button>
+        </div>
+      </div>`;
+    grid.appendChild(card);
+  });
+  grid.querySelectorAll("button").forEach(btn=>{
+    btn.addEventListener("click", (e)=>{
+      const { idx, act } = e.target.dataset;
+      const i = parseInt(idx, 10);
+      const list=getHistory();
+      if (act==="del"){ list.splice(i,1); setHistory(list); renderHistory(); }
+      if (act==="use"){ $("#qrText").value=list[i].content; $("#tab-gen").click(); buildQR(); }
+    });
+  });
+}
+$("#btnClearHistory").addEventListener("click", ()=>{ setHistory([]); renderHistory(); });
+$("#exportHistoryBtn").addEventListener("click", ()=>{
+  const blob = new Blob([JSON.stringify(getHistory(), null, 2)], {type:"application/json"});
+  saveAs(blob, "qr-history.json");
+});
+$("#importFile").addEventListener("change", async (e)=>{
+  const f = e.target.files?.[0]; if(!f) return;
+  const text = await f.text();
+  try {
+    const arr = JSON.parse(text);
+    if (Array.isArray(arr)) { setHistory(arr); renderHistory(); toast("Histórico importado!", "success"); }
+    else toast("Arquivo inválido", "error");
+  } catch { toast("Arquivo inválido", "error"); }
+});
+
+// Inicial
+renderHistory();
+
+</script>
+</body>
+</html>
